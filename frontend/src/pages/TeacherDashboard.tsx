@@ -6,7 +6,7 @@ import { MetricCard } from '../components/teacher/MetricCard';
 import { StudentRosterTable } from '../components/teacher/StudentRosterTable';
 import { Modal } from '../components/common/Modal';
 import { Button } from '../components/common/Button';
-import { Users, CheckCircle2, Clock, AlertTriangle, FileSpreadsheet, ShieldCheck, Plus, Search, LogOut, Sun, Moon, History } from 'lucide-react';
+import { Users, CheckCircle2, Clock, AlertTriangle, FileSpreadsheet, ShieldCheck, Plus, Search, LogOut, Sun, Moon, History, FolderPlus } from 'lucide-react';
 import api from '../services/api';
 
 interface TeacherDashboardProps {
@@ -36,6 +36,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [newStudentPhone, setNewStudentPhone] = useState('+91');
   const [isAddLoading, setIsAddLoading] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
+
+  // Add Batch modal
+  const [showAddBatchModal, setShowAddBatchModal] = useState(false);
+  const [newBatchName, setNewBatchName] = useState('');
+  const [newBatchYear, setNewBatchYear] = useState('2026');
+  const [isBatchLoading, setIsBatchLoading] = useState(false);
+  const [batchError, setBatchError] = useState<string | null>(null);
 
   const fetchDashboardData = async () => {
     try {
@@ -96,6 +103,33 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     }
   };
 
+  const handleAddBatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsBatchLoading(true);
+    setBatchError(null);
+    try {
+      const res = await api.post('/teacher/batches', {
+        name: newBatchName,
+        academic_year: newBatchYear,
+      });
+      setShowAddBatchModal(false);
+      setNewBatchName('');
+      setNewBatchYear('2026');
+      
+      // Refresh batches & select newly created batch
+      const batchesRes = await api.get('/teacher/batches');
+      setBatches(batchesRes.data);
+      if (res.data && res.data.id) {
+        setSelectedBatchId(res.data.id);
+      }
+      fetchDashboardData();
+    } catch (err: any) {
+      setBatchError(err.response?.data?.detail || "Failed to create new batch.");
+    } finally {
+      setIsBatchLoading(false);
+    }
+  };
+
   const handleDownloadPdf = (studentId: string) => {
     window.open(`/api/exports/pdf/${studentId}`, '_blank');
   };
@@ -136,7 +170,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       </nav>
 
       <main className="max-w-7xl mx-auto px-6 py-8 space-y-8">
-        {/* Metric Cards (Section 21 - Live DB Stats) */}
+        {/* Metric Cards */}
         {stats && (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
             <MetricCard title="Total Students" value={stats.total_students} icon={<Users className="w-5 h-5 text-blue-600" />} colorClass="bg-blue-50 dark:bg-blue-950/40" />
@@ -150,7 +184,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
         {/* Batch Selector & Roster Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Select Batch:</label>
             <select
               value={selectedBatchId}
@@ -161,6 +195,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 <option key={b.id} value={b.id}>{b.name} ({b.academic_year})</option>
               ))}
             </select>
+            <Button size="sm" variant="outline" onClick={() => setShowAddBatchModal(true)}>
+              <FolderPlus className="w-3.5 h-3.5 mr-1" /> New Batch
+            </Button>
           </div>
 
           <div className="flex items-center gap-3 flex-1 max-w-md">
@@ -188,12 +225,12 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             </select>
           </div>
 
-          <Button size="sm" onClick={() => setShowAddModal(true)}>
+          <Button size="sm" onClick={() => setShowAddModal(true)} disabled={!selectedBatchId}>
             <Plus className="w-4 h-4 mr-1" /> Add Student
           </Button>
         </div>
 
-        {/* Student Roster Table (Section 22) */}
+        {/* Student Roster Table */}
         <StudentRosterTable
           students={students}
           onReviewClick={(student) => onNavigateReview(student.id)}
@@ -201,37 +238,74 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         />
       </main>
 
-      {/* Add Student Modal */}
-      <Modal isOpen={showAddModal} onClose={() => setShowAddModal(false)} title="Add Student to Batch">
-        <form onSubmit={handleAddStudent} className="space-y-4">
+      {/* Add New Batch Modal */}
+      <Modal isOpen={showAddBatchModal} onClose={() => setShowAddBatchModal(false)} title="Add New Class / Batch">
+        <form onSubmit={handleAddBatch} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Student Full Name</label>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Batch / Class Name</label>
             <input
               type="text"
               required
-              value={newStudentName}
-              onChange={(e) => setNewStudentName(e.target.value)}
-              placeholder="e.g. Beon Binesh"
-              className="w-full px-3 py-2 text-sm border rounded-lg dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Phone Number (For OTP Login)</label>
-            <input
-              type="text"
-              required
-              value={newStudentPhone}
-              onChange={(e) => setNewStudentPhone(e.target.value)}
-              placeholder="+919876543210"
-              className="w-full px-3 py-2 text-sm border rounded-lg dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
+              placeholder="e.g. B.Tech ECE 2026 or M.Tech AI 2026"
+              value={newBatchName}
+              onChange={(e) => setNewBatchName(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-900 text-slate-900 dark:text-white"
             />
           </div>
 
-          {addError && <p className="text-xs text-red-600">{addError}</p>}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Academic Year</label>
+            <input
+              type="text"
+              required
+              placeholder="2026"
+              value={newBatchYear}
+              onChange={(e) => setNewBatchYear(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-900 text-slate-900 dark:text-white"
+            />
+          </div>
+
+          {batchError && <p className="text-xs text-red-600 font-medium">{batchError}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" type="button" onClick={() => setShowAddModal(false)}>Cancel</Button>
-            <Button type="submit" isLoading={isAddLoading}>Add Student</Button>
+            <Button type="button" variant="ghost" onClick={() => setShowAddBatchModal(false)}>Cancel</Button>
+            <Button type="submit" isLoading={isBatchLoading}>Create Batch</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Add Student Modal */}
+      <Modal isOpen={showAddModal} onClose={() => setShowAddModal(false)} title="Register New Student">
+        <form onSubmit={handleAddStudent} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Student Name</label>
+            <input
+              type="text"
+              required
+              placeholder="John Doe"
+              value={newStudentName}
+              onChange={(e) => setNewStudentName(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-900 text-slate-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Phone Number (For Student OTP Login)</label>
+            <input
+              type="text"
+              required
+              placeholder="+919876543"
+              value={newStudentPhone}
+              onChange={(e) => setNewStudentPhone(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-900 text-slate-900 dark:text-white"
+            />
+          </div>
+
+          {addError && <p className="text-xs text-red-600 font-medium">{addError}</p>}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" onClick={() => setShowAddModal(false)}>Cancel</Button>
+            <Button type="submit" isLoading={isAddLoading}>Register Student</Button>
           </div>
         </form>
       </Modal>
