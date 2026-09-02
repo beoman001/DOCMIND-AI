@@ -1,0 +1,24 @@
+from fastapi.testclient import TestClient
+from app.main import app
+
+client = TestClient(app)
+
+def test_teacher_login_success():
+    res = client.post("/api/auth/teacher/login", json={"email": "teacher@docmind.edu", "password": "admin123"})
+    assert res.status_code == 200
+    data = res.json()
+    assert "access_token" in data
+    assert data["role"] == "teacher"
+
+def test_teacher_login_failure():
+    res = client.post("/api/auth/teacher/login", json={"email": "teacher@docmind.edu", "password": "wrongpassword"})
+    assert res.status_code == 401
+
+def test_student_otp_flow():
+    phone = "+919876543211"
+    req_res = client.post("/api/auth/request-otp", json={"phone_number": phone})
+    assert req_res.status_code in [200, 429]
+
+def test_invalid_otp():
+    verify_res = client.post("/api/auth/verify-otp", json={"phone_number": "+919876543212", "otp": "000000"})
+    assert verify_res.status_code in [400, 404, 429]
