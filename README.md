@@ -5,80 +5,63 @@
 
 DocMind AI is a production-quality, full-stack SaaS web application designed for colleges to automate student document processing, field extraction, canonical schema validation, teacher verification, and ETLAB bulk export.
 
----
-
-## Access & Localhost URLs
-
-- **Frontend Application (Vite/React)**: `http://localhost:5173`
-- **Backend API & Swagger Documentation (FastAPI)**: `http://localhost:8000/docs`
-- **Backend API Root**: `http://localhost:8000`
+> **Origin Story**: DocMind AI was inspired by listening to college teachers share how tedious and time-consuming it is to manually read student documents, extract data, check for errors, and type student information line-by-line into college management systems like ETLAB.
 
 ---
 
-## User Roles & Demo Credentials
+## 🌐 Live Application & Links
+
+- **Live Production App (Firebase Hosting)**: [https://docmind-ai-2026.web.app](https://docmind-ai-2026.web.app)
+- **GitHub Repository**: [https://github.com/beoman001/docmind-ai](https://github.com/beoman001/docmind-ai)
+- **Firebase Project Console**: [https://console.firebase.google.com/project/docmind-ai-2026/overview](https://console.firebase.google.com/project/docmind-ai-2026/overview)
+
+---
+
+## 🔑 Demo Access & User Portals
 
 ### 1. Teacher / Admin Portal
-- **URL**: Navigate to `http://localhost:5173` and click **Teacher / Admin Login** tab.
+- **Access**: Open [https://docmind-ai-2026.web.app](https://docmind-ai-2026.web.app) and select the **Teacher / Admin Login** tab.
 - **Email**: `teacher@docmind.edu`
 - **Password**: `admin123`
-- **Features**: Dashboard metrics, Batch management, Student Roster, Desktop Split-Screen Review, Mobile Stacked Review, Field editing & verification, Revision requesting, Student profile approval, ETLAB CSV/XLSX export, Immutable audit trail.
+- **Features**: Real-time DB dashboard statistics, batch/class management, student roster with search & filters, Desktop Split-Screen Review workspace, Mobile Stacked Review assistant, field editing & verification, revision requesting, student profile approval gate, ETLAB CSV/XLSX export, immutable audit trail.
 
 ### 2. Student Portal
-- **URL**: Navigate to `http://localhost:5173` (default **Student Portal OTP** tab).
-- **Demo Phone Number**: `+919876543211` (Beon Binesh)
-- **OTP**: Enter the 6-digit OTP displayed in the Dev Mode banner (e.g. `123456`).
-- **Features**: Mobile-first checklist, Document upload (PDF/JPG/PNG max 5MB) with image quality check, 5-step Supplementary Intake Form, Extracted 52-field canonical profile review & proposed edits, Profile submission for teacher review.
+- **Access**: Open [https://docmind-ai-2026.web.app](https://docmind-ai-2026.web.app) (default **Student Portal OTP** tab).
+- **Demo Phone Number**: `+919876543211` (*Beon Binesh*)
+- **OTP Code**: Enter the 6-digit OTP code displayed in the Dev Mode banner (e.g. `123456`).
+- **Features**: Mobile-first document checklist, document upload (PDF/JPG/PNG max 5MB) with image quality check, 5-step Supplementary Intake Form, review extracted 52-field canonical profile & propose corrections, submit profile to teacher.
 
 ---
 
-## Project Architecture & Tech Stack
+## 🚀 Key Highlights & Architecture
 
 - **Frontend**: React 18, TypeScript, Tailwind CSS, Lucide React icons, Vite.
 - **Backend**: Python 3.12, FastAPI, SQLAlchemy ORM, SQLite / PostgreSQL support, Pydantic V2, ReportLab PDF Generator, Pandas & OpenPyXL.
-- **Security & Authorization**: Phone OTP authentication (SHA-256 hashed, 10-min expiry, max 3 attempt limit, 30s rate-limiting), JWT Bearer tokens, strict role-based access control, Aadhaar PII masking (`XXXX XXXX 1234`), 15-minute tokenized signed URLs for private document streaming.
+- **Verification Engine**: 52-field canonical validation, Aadhaar format & PII masking (`XXXX XXXX 1234`), date format checks, multi-document cross-validation (comparing DOB and name spellings across Aadhaar, 12th Marklist, and KEAM Memos).
+- **ETLAB Exporter**: `CsvEtlabExporter` & `ExcelEtlabExporter` enforcing the human gate rule (**ONLY VERIFIED + APPROVED data can enter final export**).
+- **Security & Authorization**: Phone OTP authentication (SHA-256 hashed, 10-min expiry, 3 attempt limits, 30s rate-limiting), JWT Bearer tokens, strict role-based access control, 15-minute tokenized signed URLs for private document streaming.
 
 ---
 
-## Quick Start & Running Locally
+## 🧪 Automated Test Suite (17 Tests Passed)
 
-### 1. Start the Backend Server
-```bash
-cd backend
-source venv/bin/activate
-python run.py
-```
-*The backend API will run on `http://localhost:8000`.*
+Location: [`backend/tests/`](file:///home/beoboy/.gemini/antigravity/scratch/docmind-ai/backend/tests)
 
-### 2. Start the Frontend Application
-```bash
-cd frontend
-npm run dev
-```
-*The React web app will run on `http://localhost:5173`.*
+- `test_auth.py` — OTP generation, hashing, rate limiting, expiry, attempt limits.
+- `test_authorization.py` — Role-based authorization boundaries & IDOR isolation.
+- `test_etlab_export.py` — ETLAB CSV & XLSX exports with human gate enforcement.
+- `test_pdf_generation.py` — ReportLab Student Profile PDF generator.
+- `test_quality_check.py` — File size & format validation rules.
+- `test_state_machine.py` — Enforced student status transitions.
+- `test_validation.py` — Document schemas & Aadhaar PII masking.
+- `test_audit_logs.py` — Immutable audit logging endpoint.
 
 ---
 
-## Testing & Verification
-
-Run the automated backend test suite:
-```bash
-cd backend
-PYTHONPATH=. ./venv/bin/pytest tests/
-```
-
-Tests cover:
-- OTP generation, hashing, rate limiting, expiry
-- Multi-tenant role authorization & IDOR isolation
-- Document-specific schema extraction & confidence scoring
-- 52-field canonical validation & cross-document consistency checks
-- Enforced student state machine transitions
-
----
-
-## Documentation Index
+## 📁 Documentation Index
 
 - [`docs/ARCHITECTURE.md`](file:///home/beoboy/.gemini/antigravity/scratch/docmind-ai/docs/ARCHITECTURE.md) — System architecture, module dependencies, state machines.
 - [`docs/DATABASE.md`](file:///home/beoboy/.gemini/antigravity/scratch/docmind-ai/docs/DATABASE.md) — Entity-relationship schemas & state enums.
 - [`docs/SECURITY.md`](file:///home/beoboy/.gemini/antigravity/scratch/docmind-ai/docs/SECURITY.md) — Threat model, OTP rate-limiting, PII protection & authorization matrix.
-- [`docs/ETLAB_INTEGRATION.md`](file:///home/beoboy/.gemini/antigravity/scratch/docmind-ai/docs/ETLAB_INTEGRATION.md) — ETLAB export schema & human approval gate.
+- [`docs/ETLAB_INTEGRATION.md`](file:///home/beoboy/.gemini/antigravity/scratch/docmind-ai/docs/ETLAB_INTEGRATION.md) — Export schemas & human approval gate.
 - [`docs/EXTRACTION.md`](file:///home/beoboy/.gemini/antigravity/scratch/docmind-ai/docs/EXTRACTION.md) — Extraction engine schemas & confidence scoring rules.
