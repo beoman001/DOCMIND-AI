@@ -9,7 +9,7 @@ import { ProgressBar } from '../components/common/ProgressBar';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Button } from '../components/common/Button';
 import { ConfidenceIndicator } from '../components/common/ConfidenceIndicator';
-import { ShieldCheck, LogOut, Sun, Moon, Send, AlertTriangle, FileSpreadsheet, Sparkles } from 'lucide-react';
+import { ShieldCheck, LogOut, Sun, Moon, Send, AlertTriangle, AlertCircle, RefreshCw } from 'lucide-react';
 import api from '../services/api';
 
 export const StudentDashboard: React.FC = () => {
@@ -17,18 +17,29 @@ export const StudentDashboard: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   const [profile, setProfile] = useState<StudentProfileOverview | null>(null);
   const [fields, setFields] = useState<ProfileField[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'checklist' | 'intake' | 'review'>('checklist');
   const [selectedUploadItem, setSelectedUploadItem] = useState<ChecklistItem | null>(null);
   const [isSubmitLoading, setIsSubmitLoading] = useState(false);
 
   const fetchProfileData = async () => {
+    setLoading(true);
+    setError(null);
     try {
       const res = await api.get('/student/me');
       setProfile(res.data);
       const fieldsRes = await api.get('/student/profile');
       setFields(fieldsRes.data);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to load student profile", err);
+      if (err.response?.status === 401 || err.response?.status === 403) {
+        logout();
+        return;
+      }
+      setError(err.response?.data?.detail || "Could not load student profile. Please verify your connection.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -48,8 +59,35 @@ export const StudentDashboard: React.FC = () => {
     }
   };
 
-  if (!profile) {
-    return <div className="p-8 text-center text-slate-500">Loading student portal...</div>;
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] flex items-center justify-center p-6 text-slate-500">
+        <div className="text-center space-y-3">
+          <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm font-semibold">Loading Student Verification Portal...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !profile) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] flex items-center justify-center p-6">
+        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-6 rounded-2xl max-w-md w-full text-center space-y-4 shadow-lg">
+          <AlertCircle className="w-12 h-12 text-red-500 mx-auto" />
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">Portal Connection Issue</h2>
+          <p className="text-xs text-slate-500">{error || "Unable to retrieve student record."}</p>
+          <div className="flex justify-center gap-3 pt-2">
+            <Button variant="outline" size="sm" onClick={fetchProfileData}>
+              <RefreshCw className="w-4 h-4 mr-1.5" /> Try Again
+            </Button>
+            <Button size="sm" onClick={logout}>
+              <LogOut className="w-4 h-4 mr-1.5" /> Return to Login
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -94,7 +132,7 @@ export const StudentDashboard: React.FC = () => {
             <StatusBadge status={profile.status} />
           </div>
 
-          {/* Section 57: Profile completion breakdown */}
+          {/* Profile completion breakdown */}
           <div className="bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl space-y-3 border border-slate-100 dark:border-slate-800">
             <ProgressBar percentage={profile.profile_completion_percentage} label="Total Profile Completion" />
             <div className="grid grid-cols-3 gap-2 text-center pt-2 text-xs font-medium text-slate-600 dark:text-slate-300">

@@ -6,14 +6,13 @@ from fastapi import HTTPException, status
 from app.models.otp import PhoneOTP
 from app.models.student import Student
 from app.models.teacher import Teacher
-from app.core.security import hash_otp, create_access_token, verify_password
+from app.models.batch import Batch
+from app.core.security import hash_otp, create_access_token, verify_password, hash_password
 from app.core.config import settings
 
 def request_otp_service(db: Session, phone_number: str):
-    # Standardize phone number format
     clean_phone = phone_number.strip().replace(" ", "")
     
-    # Check rate limit (max 1 request per 30 seconds)
     recent = db.query(PhoneOTP).filter(
         PhoneOTP.phone_number == clean_phone,
         PhoneOTP.created_at >= datetime.now(timezone.utc) - timedelta(seconds=30)
@@ -25,13 +24,11 @@ def request_otp_service(db: Session, phone_number: str):
             detail="OTP request rate limit exceeded. Please wait 30 seconds."
         )
     
-    # Invalidate previous active OTPs for this phone number
     db.query(PhoneOTP).filter(
         PhoneOTP.phone_number == clean_phone,
         PhoneOTP.is_used == False
     ).update({"is_used": True})
     
-    # Generate 6-digit OTP
     raw_otp = f"{random.randint(100000, 999999)}"
     otp_hash = hash_otp(raw_otp)
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.OTP_EXPIRE_MINUTES)
@@ -46,7 +43,6 @@ def request_otp_service(db: Session, phone_number: str):
     db.add(otp_record)
     db.commit()
     
-    # Generic response for privacy/security
     dev_otp = raw_otp if settings.DEVELOPMENT_MODE else None
     return {
         "message": "If this number is registered, an OTP has been sent.",
@@ -67,7 +63,6 @@ def verify_otp_service(db: Session, phone_number: str, raw_otp: str):
             detail="Invalid or expired OTP."
         )
     
-    # Check expiry
     if datetime.now(timezone.utc) > otp_record.expires_at.replace(tzinfo=timezone.utc):
         otp_record.is_used = True
         db.commit()
@@ -76,7 +71,6 @@ def verify_otp_service(db: Session, phone_number: str, raw_otp: str):
             detail="OTP has expired. Please request a new OTP."
         )
         
-    # Check attempt limit
     if otp_record.attempts >= settings.OTP_MAX_ATTEMPTS:
         otp_record.is_used = True
         db.commit()
@@ -85,7 +79,6 @@ def verify_otp_service(db: Session, phone_number: str, raw_otp: str):
             detail="Maximum OTP verification attempts exceeded. Request a new OTP."
         )
         
-    # Verify hash
     input_hash = hash_otp(raw_otp)
     if input_hash != otp_record.otp_hash:
         otp_record.attempts += 1
@@ -95,11 +88,9 @@ def verify_otp_service(db: Session, phone_number: str, raw_otp: str):
             detail=f"Invalid OTP. {settings.OTP_MAX_ATTEMPTS - otp_record.attempts} attempts remaining."
         )
         
-    # Mark OTP as used
     otp_record.is_used = True
     db.commit()
     
-    # Find student
     student = db.query(Student).filter(
         Student.phone_number == clean_phone,
         Student.deleted_at == None
@@ -128,6 +119,43 @@ def teacher_login_service(db: Session, email: str, password: str):
             detail="Invalid email or password."
         )
         
+    token = create_access_token({"sub": teacher.id, "role": "teacher", "name": teacher.name})
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "role": "teacher",
+        "user_id": teacher.id,
+        "name": teacher.name
+    }
+
+def teacher_register_service(db: Session, name: str, email: str, phone: str, password: str):
+    clean_email = email.strip().lower()
+    existing = db.query(Teacher).filter(Teacher.email == clean_email).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Teacher account with this email already exists."
+        )
+
+    teacher = Teacher(
+        name=name.strip(),
+        email=clean_email,
+        phone=phone.strip() if phone else None,
+        password_hash=hash_password(password)
+    )
+    db.add(teacher)
+    db.commit()
+    db.refresh(teacher)
+
+    # Create default batch for new teacher
+    default_batch = Batch(
+        teacher_id=teacher.id,
+        name="B.Tech CSE 2026",
+        academic_year="2026"
+    )
+    db.add(default_batch)
+    db.commit()
+
     token = create_access_token({"sub": teacher.id, "role": "teacher", "name": teacher.name})
     return {
         "access_token": token,

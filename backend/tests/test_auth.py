@@ -14,6 +14,19 @@ def test_teacher_login_failure():
     res = client.post("/api/auth/teacher/login", json={"email": "teacher@docmind.edu", "password": "wrongpassword"})
     assert res.status_code == 401
 
+def test_teacher_register_success():
+    res = client.post("/api/auth/teacher/register", json={
+        "name": "Prof. Alan Turing",
+        "email": "turing@docmind.edu",
+        "phone": "+919876543999",
+        "password": "securepassword123"
+    })
+    assert res.status_code == 200
+    data = res.json()
+    assert "access_token" in data
+    assert data["role"] == "teacher"
+    assert data["name"] == "Prof. Alan Turing"
+
 def test_student_otp_flow():
     phone = "+919876543211"
     req_res = client.post("/api/auth/request-otp", json={"phone_number": phone})
