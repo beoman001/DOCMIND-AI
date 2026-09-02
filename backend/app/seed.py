@@ -34,7 +34,7 @@ def seed_database():
             teacher = Teacher(
                 name="Prof. Sarah Jenkins",
                 email="teacher@docmind.edu",
-                phone="+919876543210",
+                phone="+919876540",
                 password_hash=hash_password("admin123")
             )
             db.add(teacher)
@@ -53,13 +53,13 @@ def seed_database():
             db.commit()
             db.refresh(batch)
 
-        # 4. Seed Demo Students
+        # 4. Seed Demo Students (All 7-digit phone numbers: +919876543 ... +919876547)
         demo_students = [
-            {"name": "Beon Binesh", "phone": "+919876543211", "status": StudentStatus.UNDER_REVIEW},
-            {"name": "Anita Sharma", "phone": "+919876543212", "status": StudentStatus.APPROVED},
-            {"name": "Rahul Verma", "phone": "+919876543213", "status": StudentStatus.REVISIONS_REQUESTED},
-            {"name": "Deepa Nair", "phone": "+919876543214", "status": StudentStatus.SUBMITTED},
-            {"name": "George Joseph", "phone": "+919876543215", "status": StudentStatus.DRAFT},
+            {"name": "Beon Binesh", "phone": "+919876543", "status": StudentStatus.UNDER_REVIEW},
+            {"name": "Anita Sharma", "phone": "+919876544", "status": StudentStatus.APPROVED},
+            {"name": "Rahul Verma", "phone": "+919876545", "status": StudentStatus.REVISIONS_REQUESTED},
+            {"name": "Deepa Nair", "phone": "+919876546", "status": StudentStatus.SUBMITTED},
+            {"name": "George Joseph", "phone": "+919876547", "status": StudentStatus.DRAFT},
         ]
 
         for s_info in demo_students:
@@ -75,7 +75,7 @@ def seed_database():
                 db.commit()
                 db.refresh(student)
 
-                # Seed sample fields for Beon Binesh & Anita Sharma
+                # Seed sample fields for student
                 sample_fields = [
                     ExtractedField(student_id=student.id, field_name="student_name", display_name="Student Name", category="Personal", data_type="string", value=s_info["name"].upper(), confidence_score=0.98, source_document_type="12TH_MARKLIST", is_verified=(s_info["status"] == StudentStatus.APPROVED)),
                     ExtractedField(student_id=student.id, field_name="date_of_birth", display_name="Date of Birth", category="Personal", data_type="date", value="15/11/2004", confidence_score=0.97, source_document_type="AADHAAR", is_verified=(s_info["status"] == StudentStatus.APPROVED)),
@@ -91,7 +91,6 @@ def seed_database():
                 ]
                 db.add_all(sample_fields)
 
-                # Seed initial audit log
                 db.add(AuditLog(
                     actor="System Seed",
                     actor_role="system",
@@ -101,7 +100,7 @@ def seed_database():
                 ))
                 db.commit()
 
-        print("Database successfully initialized and seeded with demo data!")
+        print("Database successfully initialized and seeded with 7-digit demo numbers!")
     finally:
         db.close()
 

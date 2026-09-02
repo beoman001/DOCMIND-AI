@@ -10,7 +10,7 @@ export const AuthPage: React.FC = () => {
   const [isRegisterMode, setIsRegisterMode] = useState(false);
 
   // Student OTP state
-  const [phoneNumber, setPhoneNumber] = useState('+919876543211');
+  const [phoneNumber, setPhoneNumber] = useState('+919876543');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
@@ -158,7 +158,7 @@ export const AuthPage: React.FC = () => {
                       type="text"
                       value={phoneNumber}
                       onChange={(e) => setPhoneNumber(e.target.value)}
-                      placeholder="+919876543211"
+                      placeholder="+919876543"
                       required
                       className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-900 text-slate-900 dark:text-white"
                     />
@@ -174,7 +174,7 @@ export const AuthPage: React.FC = () => {
                 </Button>
 
                 <p className="text-[11px] text-slate-400 text-center">
-                  Use pre-registered demo number: <span className="font-mono font-bold">+919876543211</span>
+                  Use pre-registered 7-digit demo number: <span className="font-mono font-bold">+919876543</span>
                 </p>
               </form>
             ) : (
