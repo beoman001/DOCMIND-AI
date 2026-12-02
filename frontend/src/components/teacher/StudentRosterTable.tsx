@@ -57,7 +57,7 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                     <Button size="sm" variant="outline" onClick={() => onReviewClick(s)}>
                       <Eye className="w-3.5 h-3.5 mr-1" /> Review
                     </Button>
-                    {s.status === 'APPROVED' && (
+                    {['APPROVED', 'ETLAB_EXPORTED'].includes(s.status) && (
                       <Button size="sm" variant="ghost" onClick={() => onPdfClick(s.id)}>
                         <FileDown className="w-3.5 h-3.5 text-purple-600" /> PDF
                       </Button>

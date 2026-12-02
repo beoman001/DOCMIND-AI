@@ -13,14 +13,17 @@ interface TeacherReviewPageProps {
 export const TeacherReviewPage: React.FC<TeacherReviewPageProps> = ({ studentId, onBack }) => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchReviewData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await api.get(`/teacher/students/${studentId}/review`);
       setData(res.data);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to fetch student review data", err);
+      setError(err.response?.data?.detail || "Failed to load student review data.");
     } finally {
       setLoading(false);
     }
@@ -30,8 +33,24 @@ export const TeacherReviewPage: React.FC<TeacherReviewPageProps> = ({ studentId,
     fetchReviewData();
   }, [studentId]);
 
-  if (loading || !data) {
+  if (loading) {
     return <div className="p-8 text-center text-slate-500">Loading student review workspace...</div>;
+  }
+
+  if (error || !data) {
+    return (
+      <div className="p-8 max-w-lg mx-auto text-center space-y-4">
+        <p className="text-sm text-red-600 dark:text-red-400 font-medium">{error || "Student review data unavailable."}</p>
+        <div className="flex justify-center gap-2">
+          <Button variant="outline" size="sm" onClick={onBack}>
+            <ArrowLeft className="w-4 h-4 mr-1" /> Back to Roster
+          </Button>
+          <Button size="sm" onClick={fetchReviewData}>
+            <RefreshCw className="w-4 h-4 mr-1" /> Retry
+          </Button>
+        </div>
+      </div>
+    );
   }
 
   return (

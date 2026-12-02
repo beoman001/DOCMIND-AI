@@ -12,24 +12,53 @@ export const ExportsPage: React.FC<ExportsPageProps> = ({ onBack }) => {
   const [batches, setBatches] = useState<BatchItem[]>([]);
   const [selectedBatchId, setSelectedBatchId] = useState<string>('');
   const [exportError, setExportError] = useState<string | null>(null);
+  const [downloadingFormat, setDownloadingFormat] = useState<'csv' | 'xlsx' | null>(null);
 
   useEffect(() => {
-    api.get('/teacher/batches').then(res => {
-      setBatches(res.data);
-      if (res.data.length > 0) setSelectedBatchId(res.data[0].id);
-    });
+    api.get('/teacher/batches')
+      .then(res => {
+        setBatches(res.data);
+        if (res.data.length > 0) setSelectedBatchId(res.data[0].id);
+      })
+      .catch(err => {
+        setExportError(err.response?.data?.detail || 'Failed to load batches.');
+      });
   }, []);
 
-  const handleDownloadCsv = () => {
+  const handleDownload = async (format: 'csv' | 'xlsx') => {
     if (!selectedBatchId) return;
     setExportError(null);
-    window.open(`/api/exports/csv?batch_id=${selectedBatchId}`, '_blank');
-  };
-
-  const handleDownloadXlsx = () => {
-    if (!selectedBatchId) return;
-    setExportError(null);
-    window.open(`/api/exports/xlsx?batch_id=${selectedBatchId}`, '_blank');
+    setDownloadingFormat(format);
+    try {
+      const res = await api.get(`/exports/${format}`, {
+        params: { batch_id: selectedBatchId },
+        responseType: 'blob',
+      });
+      const blobUrl = URL.createObjectURL(res.data);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `ETLAB_Export_${selectedBatchId.slice(0, 8)}.${format}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch (err: any) {
+      let msg = `Failed to download ${format.toUpperCase()} export.`;
+      if (err.response?.data instanceof Blob) {
+        try {
+          const text = await err.response.data.text();
+          const parsed = JSON.parse(text);
+          if (parsed?.detail) msg = parsed.detail;
+        } catch {
+          // keep fallback message
+        }
+      } else if (err.response?.data?.detail) {
+        msg = err.response.data.detail;
+      }
+      setExportError(msg);
+    } finally {
+      setDownloadingFormat(null);
+    }
   };
 
   return (
@@ -54,6 +83,16 @@ export const ExportsPage: React.FC<ExportsPageProps> = ({ onBack }) => {
         </div>
       </div>
 
+      {exportError && (
+        <div className="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+          <div>
+            <strong className="font-bold block">Export Blocked</strong>
+            <span>{exportError}</span>
+          </div>
+        </div>
+      )}
+
       {/* Export Controls Card */}
       <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-6">
         <div>
@@ -73,15 +112,26 @@ export const ExportsPage: React.FC<ExportsPageProps> = ({ onBack }) => {
           <div className="p-4 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-lg space-y-3">
             <h3 className="font-bold text-slate-900 dark:text-white text-sm">ETLAB CSV Bulk Export</h3>
             <p className="text-xs text-slate-500">Standard flat table CSV file with UTF-8 encoding for ETLAB system import.</p>
-            <Button className="w-full" onClick={handleDownloadCsv}>
+            <Button
+              className="w-full"
+              onClick={() => handleDownload('csv')}
+              isLoading={downloadingFormat === 'csv'}
+              disabled={!selectedBatchId || downloadingFormat !== null}
+            >
               <Download className="w-4 h-4 mr-2" /> Download ETLAB .CSV
             </Button>
           </div>
 
           <div className="p-4 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-lg space-y-3">
             <h3 className="font-bold text-slate-900 dark:text-white text-sm">ETLAB Excel (.XLSX) Export</h3>
-            <p className="text-xs text-slate-500">Formated Excel workbook sheet ready for administrative records.</p>
-            <Button variant="secondary" className="w-full" onClick={handleDownloadXlsx}>
+            <p className="text-xs text-slate-500">Formatted Excel workbook sheet ready for administrative records.</p>
+            <Button
+              variant="secondary"
+              className="w-full"
+              onClick={() => handleDownload('xlsx')}
+              isLoading={downloadingFormat === 'xlsx'}
+              disabled={!selectedBatchId || downloadingFormat !== null}
+            >
               <Download className="w-4 h-4 mr-2" /> Download ETLAB .XLSX
             </Button>
           </div>

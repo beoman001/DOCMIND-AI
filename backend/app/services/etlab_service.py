@@ -27,11 +27,19 @@ def _build_export_rows(db: Session, batch_id: str) -> List[dict]:
             ExtractedField.is_verified == True
         ).all()
 
-        field_map = {f.field_name: f.value for f in fields}
+        # Prefer teacher-edited / higher confidence non-NOT_FOUND values when multiple provenance rows exist
+        sorted_fields = sorted(
+            fields,
+            key=lambda f: (bool(f.edited_by_teacher), f.confidence_score or 0.0),
+        )
+        field_map = {}
+        for f in sorted_fields:
+            if f.value and f.value.strip().upper() != "NOT_FOUND":
+                field_map[f.field_name] = f.value
 
         row = {
             "student_id": s.id,
-            "student_name": s.name,
+            "student_name": field_map.get("student_name", s.name),
             "phone_number": s.phone_number,
             "date_of_birth": field_map.get("date_of_birth", ""),
             "gender": field_map.get("gender", ""),

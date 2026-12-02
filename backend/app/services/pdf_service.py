@@ -1,5 +1,6 @@
 import io
 from datetime import datetime, timezone
+from xml.sax.saxutils import escape
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable
@@ -11,12 +12,11 @@ from app.models.profile import ExtractedField
 class PdfGenerationService:
     @staticmethod
     def generate_student_pdf(db: Session, student_id: str) -> bytes:
-        student = db.query(Student).filter(Student.id == student_id).first()
+        student = db.query(Student).filter(Student.id == student_id, Student.deleted_at == None).first()
         if not student:
             raise ValueError("Student not found")
 
         fields = db.query(ExtractedField).filter(ExtractedField.student_id == student_id).all()
-        field_map = {f.field_name: f for f in fields}
 
         buffer = io.BytesIO()
         doc = SimpleDocTemplate(buffer, pagesize=letter, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
@@ -26,18 +26,20 @@ class PdfGenerationService:
         subtitle_style = ParagraphStyle('SubtitleStyle', parent=styles['Normal'], fontSize=10, textColor=colors.HexColor('#64748B'), spaceAfter=12)
         section_style = ParagraphStyle('SectionStyle', parent=styles['Heading2'], fontSize=12, textColor=colors.HexColor('#0F172A'), spaceBefore=10, spaceAfter=6)
         body_style = ParagraphStyle('BodyStyle', parent=styles['Normal'], fontSize=9, textColor=colors.HexColor('#334155'))
+        cell_style = ParagraphStyle('CellStyle', parent=styles['Normal'], fontSize=8, textColor=colors.HexColor('#1E293B'))
 
         elements = []
 
         # Header
         elements.append(Paragraph("DocMind AI — Verified Student Profile", title_style))
-        elements.append(Paragraph(f"Official Academic Record | Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} | System ID: {student.id[:8]}", subtitle_style))
+        elements.append(Paragraph(f"Official Academic Record | Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} | System ID: {escape(student.id[:8])}", subtitle_style))
         elements.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor('#E2E8F0'), spaceAfter=12))
 
         # Overview Table
+        batch_name = student.batch.name if student.batch else "N/A"
         overview_data = [
-            [Paragraph("<b>Student Name:</b>", body_style), Paragraph(student.name, body_style), Paragraph("<b>Status:</b>", body_style), Paragraph(student.status.value, body_style)],
-            [Paragraph("<b>Phone Number:</b>", body_style), Paragraph(student.phone_number, body_style), Paragraph("<b>Batch:</b>", body_style), Paragraph(student.batch.name if student.batch else "N/A", body_style)]
+            [Paragraph("<b>Student Name:</b>", body_style), Paragraph(escape(student.name), body_style), Paragraph("<b>Status:</b>", body_style), Paragraph(escape(student.status.value), body_style)],
+            [Paragraph("<b>Phone Number:</b>", body_style), Paragraph(escape(student.phone_number), body_style), Paragraph("<b>Batch:</b>", body_style), Paragraph(escape(batch_name), body_style)]
         ]
         t_overview = Table(overview_data, colWidths=[100, 170, 80, 170])
         t_overview.setStyle(TableStyle([
@@ -58,10 +60,10 @@ class PdfGenerationService:
             status_text = "VERIFIED" if f.is_verified else ("CONFLICT" if f.has_validation_conflict else "EXTRACTED")
             val_display = f.value if f.value else "N/A"
             table_data.append([
-                f.display_name,
-                val_display,
-                f.source_document_type or "Intake Form",
-                status_text
+                Paragraph(escape(f.display_name), cell_style),
+                Paragraph(escape(val_display), cell_style),
+                Paragraph(escape(f.source_document_type or "Intake Form"), cell_style),
+                Paragraph(escape(status_text), cell_style)
             ])
 
         if len(table_data) == 1:

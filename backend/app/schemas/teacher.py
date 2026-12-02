@@ -1,25 +1,24 @@
-from pydantic import BaseModel, Field
-from typing import List, Optional
-from datetime import datetime
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Optional
+from app.schemas.common import UTCDatetime
 
 class BatchCreate(BaseModel):
-    name: str = Field(..., example="B.Tech CSE 2026")
-    academic_year: str = Field(..., example="2026")
+    name: str = Field(..., json_schema_extra={"example": "B.Tech CSE 2026"})
+    academic_year: str = Field(..., json_schema_extra={"example": "2026"})
 
 class BatchResponse(BaseModel):
     id: str
     name: str
     academic_year: str
     student_count: int = 0
-    created_at: datetime
+    created_at: UTCDatetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class StudentAdd(BaseModel):
     batch_id: str
-    name: str = Field(..., example="Beon Binesh")
-    phone_number: str = Field(..., example="+919876543210")
+    name: str = Field(..., json_schema_extra={"example": "Beon Binesh"})
+    phone_number: str = Field(..., json_schema_extra={"example": "+919876543210"})
 
 class StudentItemResponse(BaseModel):
     id: str
@@ -31,10 +30,9 @@ class StudentItemResponse(BaseModel):
     completed_fields_count: int
     total_fields_count: int
     completion_percentage: int
-    created_at: datetime
+    created_at: UTCDatetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class TeacherDashboardStats(BaseModel):
     total_students: int
@@ -50,6 +48,6 @@ class ProfileFieldUpdate(BaseModel):
     is_verified: bool = True
 
 class RevisionRequest(BaseModel):
-    reason: str = Field(..., example="Please upload a clearer copy of your Aadhaar.")
+    reason: str = Field(..., json_schema_extra={"example": "Please upload a clearer copy of your Aadhaar."})
     affected_document_type: Optional[str] = None
     affected_field_name: Optional[str] = None

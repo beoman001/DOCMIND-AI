@@ -10,29 +10,63 @@ interface AuditLogsPageProps {
 
 export const AuditLogsPage: React.FC<AuditLogsPageProps> = ({ onBack }) => {
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
+  const [actionFilter, setActionFilter] = useState<string>('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.get('/audit/logs').then(res => {
-      setLogs(res.data);
-      setLoading(false);
-    });
-  }, []);
+    setLoading(true);
+    setError(null);
+    const params: any = {};
+    if (actionFilter) params.action = actionFilter;
+    api.get('/audit/logs', { params })
+      .then(res => {
+        setLogs(res.data);
+      })
+      .catch(err => {
+        setError(err.response?.data?.detail || 'Failed to load audit logs.');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [actionFilter]);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] p-6 max-w-5xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="outline" size="sm" onClick={onBack}>
           <ArrowLeft className="w-4 h-4 mr-1" /> Back to Dashboard
         </Button>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <History className="w-5 h-5 text-purple-600" /> Immutable System Audit Trail
-        </h1>
+        <div className="flex items-center gap-3">
+          <select
+            value={actionFilter}
+            onChange={(e) => setActionFilter(e.target.value)}
+            className="px-3 py-1.5 text-xs font-semibold border rounded-lg dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
+          >
+            <option value="">All Actions</option>
+            <option value="DOCUMENT_UPLOADED">DOCUMENT_UPLOADED</option>
+            <option value="DOCUMENT_REPLACED">DOCUMENT_REPLACED</option>
+            <option value="EXTRACTION_COMPLETED">EXTRACTION_COMPLETED</option>
+            <option value="STUDENT_EDITED_FIELD">STUDENT_EDITED_FIELD</option>
+            <option value="TEACHER_EDITED_FIELD">TEACHER_EDITED_FIELD</option>
+            <option value="PROFILE_SUBMITTED">PROFILE_SUBMITTED</option>
+            <option value="REVISION_REQUESTED">REVISION_REQUESTED</option>
+            <option value="STUDENT_APPROVED">STUDENT_APPROVED</option>
+            <option value="ETLAB_EXPORT_CREATED">ETLAB_EXPORT_CREATED</option>
+          </select>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <History className="w-5 h-5 text-purple-600" /> Immutable System Audit Trail
+          </h1>
+        </div>
       </div>
 
       <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm">
         {loading ? (
           <p className="text-center text-xs text-slate-500 py-8">Loading immutable audit trail...</p>
+        ) : error ? (
+          <p className="text-center text-xs text-red-600 dark:text-red-400 py-8">{error}</p>
+        ) : logs.length === 0 ? (
+          <p className="text-center text-xs text-slate-500 py-8">No audit logs recorded yet.</p>
         ) : (
           <div className="relative border-l-2 border-slate-200 dark:border-slate-800 ml-4 space-y-6">
             {logs.map((log) => (

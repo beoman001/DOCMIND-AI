@@ -1,6 +1,4 @@
-import os
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Response
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models.document import Document
@@ -20,12 +18,13 @@ def get_document_file(
             detail="Invalid or expired document signed URL token."
         )
 
-    doc = db.query(Document).filter(Document.id == id).first()
-    if not doc or not os.path.exists(doc.storage_path):
+    doc = db.query(Document).filter(Document.id == id, Document.deleted_at == None).first()
+    if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document file not found.")
 
-    return FileResponse(
-        path=doc.storage_path,
+    file_bytes = storage_service.read_file_bytes(doc.storage_path)
+    return Response(
+        content=file_bytes,
         media_type=doc.mime_type,
-        filename=doc.original_filename
+        headers={"Content-Disposition": f'inline; filename="{doc.original_filename}"'}
     )

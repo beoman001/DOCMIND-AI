@@ -37,6 +37,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   };
 
+  useEffect(() => {
+    const handleUnauthorized = () => setUser(null);
+    window.addEventListener('docmind:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('docmind:unauthorized', handleUnauthorized);
+  }, []);
+
   return (
     <AuthContext.Provider value={{ user, login, logout }}>
       {children}

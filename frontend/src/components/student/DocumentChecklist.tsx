@@ -7,9 +7,10 @@ import { Button } from '../common/Button';
 interface DocumentChecklistProps {
   checklist: ChecklistItem[];
   onUploadClick: (item: ChecklistItem) => void;
+  disabled?: boolean;
 }
 
-export const DocumentChecklist: React.FC<DocumentChecklistProps> = ({ checklist, onUploadClick }) => {
+export const DocumentChecklist: React.FC<DocumentChecklistProps> = ({ checklist, onUploadClick, disabled = false }) => {
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-semibold text-slate-900 dark:text-white flex items-center justify-between">
@@ -48,11 +49,11 @@ export const DocumentChecklist: React.FC<DocumentChecklistProps> = ({ checklist,
 
             <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
               {item.status === 'NOT_UPLOADED' ? (
-                <Button size="sm" onClick={() => onUploadClick(item)}>
+                <Button size="sm" onClick={() => onUploadClick(item)} disabled={disabled}>
                   <Upload className="w-3.5 h-3.5 mr-1.5" /> Upload Document
                 </Button>
               ) : (
-                <Button size="sm" variant="outline" onClick={() => onUploadClick(item)}>
+                <Button size="sm" variant="outline" onClick={() => onUploadClick(item)} disabled={disabled}>
                   <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Re-upload File
                 </Button>
               )}

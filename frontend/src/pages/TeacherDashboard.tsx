@@ -44,8 +44,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [isBatchLoading, setIsBatchLoading] = useState(false);
   const [batchError, setBatchError] = useState<string | null>(null);
 
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+
+  const [batchesLoaded, setBatchesLoaded] = useState(false);
+
   const fetchDashboardData = async () => {
     try {
+      setDashboardError(null);
       const statsRes = await api.get('/teacher/dashboard');
       setStats(statsRes.data);
 
@@ -54,8 +59,11 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       if (batchesRes.data.length > 0 && !selectedBatchId) {
         setSelectedBatchId(batchesRes.data[0].id);
       }
-    } catch (err) {
+      setBatchesLoaded(true);
+    } catch (err: any) {
       console.error("Failed to load teacher dashboard", err);
+      setDashboardError(err.response?.data?.detail || "Failed to load dashboard data.");
+      setBatchesLoaded(true);
     }
   };
 
@@ -67,8 +75,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       if (search) params.search = search;
       const res = await api.get('/teacher/students', { params });
       setStudents(res.data);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to load students roster", err);
+      setDashboardError(err.response?.data?.detail || "Failed to load student roster.");
     }
   };
 
@@ -77,8 +86,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!batchesLoaded) return;
     fetchStudents();
-  }, [selectedBatchId, statusFilter, search]);
+  }, [batchesLoaded, selectedBatchId, statusFilter, search]);
 
   const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,8 +140,16 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     }
   };
 
-  const handleDownloadPdf = (studentId: string) => {
-    window.open(`/api/exports/pdf/${studentId}`, '_blank');
+  const handleDownloadPdf = async (studentId: string) => {
+    try {
+      setDashboardError(null);
+      const res = await api.get(`/exports/pdf/${studentId}`, { responseType: 'blob' });
+      const blobUrl = URL.createObjectURL(res.data);
+      window.open(blobUrl, '_blank');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    } catch (err: any) {
+      setDashboardError(err.response?.data?.detail || "Failed to generate student PDF.");
+    }
   };
 
   return (
@@ -170,6 +188,11 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       </nav>
 
       <main className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+        {dashboardError && (
+          <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl text-xs text-red-700 dark:text-red-300 font-medium">
+            {dashboardError}
+          </div>
+        )}
         {/* Metric Cards */}
         {stats && (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
@@ -195,13 +218,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 <option key={b.id} value={b.id}>{b.name} ({b.academic_year})</option>
               ))}
             </select>
-            <Button size="sm" variant="outline" onClick={() => setShowAddBatchModal(true)}>
+            <Button size="sm" variant="outline" onClick={() => { setBatchError(null); setShowAddBatchModal(true); }}>
               <FolderPlus className="w-3.5 h-3.5 mr-1" /> New Batch
             </Button>
           </div>
 
-          <div className="flex items-center gap-3 flex-1 max-w-md">
-            <div className="relative flex-1">
+          <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px] max-w-lg">
+            <div className="relative flex-1 min-w-[200px]">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
               <input
                 type="text"
@@ -218,14 +241,17 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               className="px-3 py-1.5 text-xs font-semibold border rounded-lg dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
             >
               <option value="">All Statuses</option>
+              <option value="INVITED">INVITED</option>
+              <option value="DRAFT">DRAFT</option>
               <option value="SUBMITTED">SUBMITTED</option>
               <option value="UNDER_REVIEW">UNDER_REVIEW</option>
               <option value="REVISIONS_REQUESTED">REVISIONS_REQUESTED</option>
               <option value="APPROVED">APPROVED</option>
+              <option value="ETLAB_EXPORTED">ETLAB_EXPORTED</option>
             </select>
           </div>
 
-          <Button size="sm" onClick={() => setShowAddModal(true)} disabled={!selectedBatchId}>
+          <Button size="sm" onClick={() => { setAddError(null); setShowAddModal(true); }} disabled={!selectedBatchId}>
             <Plus className="w-4 h-4 mr-1" /> Add Student
           </Button>
         </div>
@@ -294,7 +320,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             <input
               type="text"
               required
-              placeholder="+919876543"
+              placeholder="+919876543210"
               value={newStudentPhone}
               onChange={(e) => setNewStudentPhone(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-900 text-slate-900 dark:text-white"

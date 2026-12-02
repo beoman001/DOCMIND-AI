@@ -43,25 +43,26 @@ DocMind AI is a production-quality, full-stack SaaS web application designed for
 
 ---
 
-## 🧪 Automated Test Suite (17 Tests Passed)
+## 🧪 Automated Test Suite (23 Tests)
 
-Location: [`backend/tests/`](file:///home/beoboy/.gemini/antigravity/scratch/docmind-ai/backend/tests)
+Location: [`backend/tests/`](./backend/tests)
 
-- `test_auth.py` — OTP generation, hashing, rate limiting, expiry, attempt limits.
+- `test_auth.py` — OTP generation, hashing, rate limiting, expiry, attempt limits, teacher login/registration.
 - `test_authorization.py` — Role-based authorization boundaries & IDOR isolation.
 - `test_etlab_export.py` — ETLAB CSV & XLSX exports with human gate enforcement.
 - `test_pdf_generation.py` — ReportLab Student Profile PDF generator.
-- `test_quality_check.py` — File size & format validation rules.
+- `test_quality_check.py` — File size, empty file, PDF header & format validation rules.
 - `test_state_machine.py` — Enforced student status transitions.
-- `test_validation.py` — Document schemas & Aadhaar PII masking.
+- `test_validation.py` — Document schemas, Aadhaar PII masking & anti-hallucination OCR rules.
 - `test_audit_logs.py` — Immutable audit logging endpoint.
+- `test_e2e_fixes.py` — Cross-teacher IDOR isolation, multi-doc provenance conflict & resolution, supplementary intake & locked state enforcement.
 
 ---
 
 ## 📁 Documentation Index
 
-- [`docs/ARCHITECTURE.md`](file:///home/beoboy/.gemini/antigravity/scratch/docmind-ai/docs/ARCHITECTURE.md) — System architecture, module dependencies, state machines.
-- [`docs/DATABASE.md`](file:///home/beoboy/.gemini/antigravity/scratch/docmind-ai/docs/DATABASE.md) — Entity-relationship schemas & state enums.
-- [`docs/SECURITY.md`](file:///home/beoboy/.gemini/antigravity/scratch/docmind-ai/docs/SECURITY.md) — Threat model, OTP rate-limiting, PII protection & authorization matrix.
-- [`docs/ETLAB_INTEGRATION.md`](file:///home/beoboy/.gemini/antigravity/scratch/docmind-ai/docs/ETLAB_INTEGRATION.md) — Export schemas & human approval gate.
-- [`docs/EXTRACTION.md`](file:///home/beoboy/.gemini/antigravity/scratch/docmind-ai/docs/EXTRACTION.md) — Extraction engine schemas & confidence scoring rules.
+- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — System architecture, module dependencies, state machines.
+- [`docs/DATABASE.md`](./docs/DATABASE.md) — Entity-relationship schemas & state enums.
+- [`docs/SECURITY.md`](./docs/SECURITY.md) — Threat model, OTP rate-limiting, PII protection & authorization matrix.
+- [`docs/ETLAB_INTEGRATION.md`](./docs/ETLAB_INTEGRATION.md) — Export schemas & human approval gate.
+- [`docs/EXTRACTION.md`](./docs/EXTRACTION.md) — Extraction engine schemas & confidence scoring rules.

@@ -6,9 +6,9 @@ from app.core.database import Base, engine
 from app.api import auth, teacher, student, documents, exports, audit
 from app.seed import seed_database
 
-# Create database tables and seed
+# Create database tables and initialize required reference data
 Base.metadata.create_all(bind=engine)
-seed_database()
+seed_database(include_demo=settings.SEED_DEMO_DATA)
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -19,7 +19,7 @@ app = FastAPI(
 # Configure CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -33,7 +33,7 @@ app.include_router(documents.router, prefix=settings.API_V1_STR)
 app.include_router(exports.router, prefix=settings.API_V1_STR)
 app.include_router(audit.router, prefix=settings.API_V1_STR)
 
-# Global friendly error handler (Section 45)
+# Global friendly error handler
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     print(f"[INTERNAL SERVER ERROR]: {exc}")
@@ -52,4 +52,13 @@ def root():
         "version": settings.VERSION,
         "status": "online",
         "tagline": "From Documents to Verified Student Data."
+    }
+
+@app.get("/api/health")
+def health_check():
+    return {
+        "status": "healthy",
+        "development_mode": settings.DEVELOPMENT_MODE,
+        "storage_provider": settings.STORAGE_PROVIDER,
+        "sms_configured": bool(settings.SMS_PROVIDER),
     }

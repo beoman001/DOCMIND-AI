@@ -103,6 +103,9 @@ export interface DocumentReviewItem {
   id: string;
   document_type: string;
   original_filename: string;
+  mime_type?: string;
+  quality_status?: string;
+  quality_message?: string;
   status: string;
   signed_url: string;
   version: number;
@@ -113,7 +116,8 @@ export interface AuditLogItem {
   id: string;
   actor: string;
   actor_role: string;
-  student_id: string;
+  student_id?: string;
+  batch_id?: string;
   action: string;
   field?: string;
   old_value?: string;

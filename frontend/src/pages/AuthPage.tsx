@@ -10,7 +10,7 @@ export const AuthPage: React.FC = () => {
   const [isRegisterMode, setIsRegisterMode] = useState(false);
 
   // Student OTP state
-  const [phoneNumber, setPhoneNumber] = useState('+919876543');
+  const [phoneNumber, setPhoneNumber] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
@@ -18,11 +18,11 @@ export const AuthPage: React.FC = () => {
   const [isStudentLoading, setIsStudentLoading] = useState(false);
 
   // Teacher Login & Register state
-  const [email, setEmail] = useState('teacher@docmind.edu');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
-  const [regPhone, setRegPhone] = useState('+91');
+  const [regPhone, setRegPhone] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [teacherError, setTeacherError] = useState<string | null>(null);
   const [isTeacherLoading, setIsTeacherLoading] = useState(false);
@@ -122,7 +122,10 @@ export const AuthPage: React.FC = () => {
         {/* Navigation Tabs */}
         <div className="flex border-b border-slate-200 dark:border-slate-800">
           <button
-            onClick={() => setActiveTab('student')}
+            onClick={() => {
+              setActiveTab('student');
+              setTeacherError(null);
+            }}
             className={`flex-1 py-3 text-xs font-semibold flex items-center justify-center gap-2 border-b-2 transition-colors ${
               activeTab === 'student'
                 ? 'border-blue-600 text-blue-600 dark:text-blue-400'
@@ -132,7 +135,10 @@ export const AuthPage: React.FC = () => {
             <Phone className="w-4 h-4" /> Student Portal OTP
           </button>
           <button
-            onClick={() => setActiveTab('teacher')}
+            onClick={() => {
+              setActiveTab('teacher');
+              setStudentError(null);
+            }}
             className={`flex-1 py-3 text-xs font-semibold flex items-center justify-center gap-2 border-b-2 transition-colors ${
               activeTab === 'teacher'
                 ? 'border-blue-600 text-blue-600 dark:text-blue-400'
@@ -158,7 +164,7 @@ export const AuthPage: React.FC = () => {
                       type="text"
                       value={phoneNumber}
                       onChange={(e) => setPhoneNumber(e.target.value)}
-                      placeholder="+919876543"
+                      placeholder="+919876543211"
                       required
                       className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-900 text-slate-900 dark:text-white"
                     />
@@ -174,7 +180,7 @@ export const AuthPage: React.FC = () => {
                 </Button>
 
                 <p className="text-[11px] text-slate-400 text-center">
-                  Use pre-registered 7-digit demo number: <span className="font-mono font-bold">+919876543</span>
+                  Enter the mobile number registered by your college faculty.
                 </p>
               </form>
             ) : (
@@ -273,11 +279,6 @@ export const AuthPage: React.FC = () => {
                 >
                   New Teacher? Register a new account here
                 </button>
-              </div>
-
-              <div className="p-2.5 bg-slate-50 dark:bg-slate-900 rounded-lg text-[11px] text-slate-500 text-center space-y-0.5">
-                <p>Demo Teacher Credentials:</p>
-                <p className="font-mono font-semibold text-slate-700 dark:text-slate-300">teacher@docmind.edu / admin123</p>
               </div>
             </form>
           ) : (

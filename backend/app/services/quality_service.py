@@ -5,8 +5,15 @@ from app.core.config import settings
 class QualityCheckService:
     @staticmethod
     def validate_document(file_bytes: bytes, filename: str, mime_type: str):
+        safe_filename = filename or ""
         file_size = len(file_bytes)
-        ext = os.path.splitext(filename)[1].lower()
+        ext = os.path.splitext(safe_filename)[1].lower()
+
+        if file_size == 0:
+            return {
+                "passed": False,
+                "message": "Uploaded file is empty. Please upload a valid document."
+            }
 
         # Size check
         max_bytes = settings.MAX_FILE_SIZE_MB * 1024 * 1024
@@ -22,6 +29,14 @@ class QualityCheckService:
                 "passed": False,
                 "message": f"Unsupported file type '{ext}'. Supported formats: PDF, JPG, JPEG, PNG."
             }
+
+        # PDF signature check
+        if ext == ".pdf":
+            if not file_bytes.lstrip().startswith(b"%PDF"):
+                return {
+                    "passed": False,
+                    "message": "Invalid PDF file. The uploaded file does not appear to be a valid PDF document."
+                }
 
         # Image resolution & readability check (for image files)
         if ext in [".jpg", ".jpeg", ".png"]:

@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ProfileField, DocumentReviewItem } from '../../types';
 import { ConfidenceIndicator } from '../common/ConfidenceIndicator';
 import { StatusBadge } from '../common/StatusBadge';
 import { Button } from '../common/Button';
-import { Check, Edit2, AlertTriangle, FileText, Send, CheckCircle2, ShieldCheck } from 'lucide-react';
-import api from '../../services/api';
+import { Check, Edit2, AlertTriangle, FileText, ShieldCheck, X, CheckCircle2 } from 'lucide-react';
+import { Modal } from '../common/Modal';
+import api, { resolveApiUrl } from '../../services/api';
 
 interface SplitScreenReviewProps {
-  student: { id: string; name: string; phone_number: string; status: string; batch_name: string };
+  student: { id: string; name: string; phone_number: string; status: string; batch_name: string; revision_reason?: string };
   documents: DocumentReviewItem[];
   fields: ProfileField[];
   onRefresh: () => void;
@@ -26,7 +27,20 @@ export const SplitScreenReview: React.FC<SplitScreenReviewProps> = ({
   const [showRevisionModal, setShowRevisionModal] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (documents.length === 0) {
+      setSelectedDoc(null);
+      return;
+    }
+    const matching = selectedDoc ? documents.find(d => d.id === selectedDoc.id) : null;
+    setSelectedDoc(matching || documents[0]);
+  }, [documents]);
+
+  const isPdfDocument = (doc: DocumentReviewItem) =>
+    doc.mime_type === 'application/pdf' || doc.original_filename.toLowerCase().endsWith('.pdf');
+
   const handleSaveField = async (fieldId: string) => {
+    setActionError(null);
     try {
       await api.patch(`/teacher/profile-fields/${fieldId}`, {
         field_name: fields.find(f => f.id === fieldId)?.field_name,
@@ -37,6 +51,20 @@ export const SplitScreenReview: React.FC<SplitScreenReviewProps> = ({
       onRefresh();
     } catch (err: any) {
       setActionError(err.response?.data?.detail || "Failed to update field.");
+    }
+  };
+
+  const handleVerifyField = async (field: ProfileField) => {
+    setActionError(null);
+    try {
+      await api.patch(`/teacher/profile-fields/${field.id}`, {
+        field_name: field.field_name,
+        value: field.value || '',
+        is_verified: true,
+      });
+      onRefresh();
+    } catch (err: any) {
+      setActionError(err.response?.data?.detail || "Failed to verify field.");
     }
   };
 
@@ -51,11 +79,16 @@ export const SplitScreenReview: React.FC<SplitScreenReviewProps> = ({
   };
 
   const handleRequestRevision = async () => {
-    if (!revisionReason) return;
+    if (!revisionReason.trim()) {
+      setActionError("Please enter a reason before sending a revision request.");
+      return;
+    }
+    setActionError(null);
     try {
       await api.post(`/teacher/students/${student.id}/request-revision`, {
-        reason: revisionReason,
+        reason: revisionReason.trim(),
       });
+      setRevisionReason('');
       setShowRevisionModal(false);
       onRefresh();
     } catch (err: any) {
@@ -79,15 +112,21 @@ export const SplitScreenReview: React.FC<SplitScreenReviewProps> = ({
           <Button variant="outline" onClick={() => setShowRevisionModal(true)}>
             <AlertTriangle className="w-4 h-4 mr-1.5 text-amber-600" /> Request Revision
           </Button>
-          <Button onClick={handleApprove} disabled={student.status === 'APPROVED'}>
+          <Button onClick={handleApprove} disabled={['APPROVED', 'ETLAB_EXPORTED'].includes(student.status)}>
             <ShieldCheck className="w-4 h-4 mr-1.5" /> Approve Student Profile
           </Button>
         </div>
       </div>
 
+      {student.status === 'REVISIONS_REQUESTED' && student.revision_reason && (
+        <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg text-xs text-amber-800 dark:text-amber-300">
+          <strong>Pending Revision Note: </strong>{student.revision_reason}
+        </div>
+      )}
+
       {actionError && (
         <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg text-xs text-red-700 dark:text-red-300">
-          <strong>Approval Blocked: </strong>{actionError}
+          <strong>Action Blocked: </strong>{actionError}
         </div>
       )}
 
@@ -106,13 +145,17 @@ export const SplitScreenReview: React.FC<SplitScreenReviewProps> = ({
               <button
                 key={d.id}
                 onClick={() => setSelectedDoc(d)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg border whitespace-nowrap transition-colors ${
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg border whitespace-nowrap transition-colors flex items-center gap-1.5 ${
                   selectedDoc?.id === d.id
                     ? 'bg-blue-50 border-blue-600 text-blue-700 dark:bg-blue-950 dark:border-blue-500 dark:text-blue-200'
                     : 'border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-400'
                 }`}
               >
-                {d.document_type.replace('_', ' ')}
+                <span>{d.document_type.replace('_', ' ')}</span>
+                <span className="text-[10px] opacity-70">v{d.version}</span>
+                {d.quality_status === 'FAILED' && (
+                  <span className="text-[10px] px-1 rounded bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300">FAIL</span>
+                )}
               </button>
             ))}
           </div>
@@ -120,10 +163,10 @@ export const SplitScreenReview: React.FC<SplitScreenReviewProps> = ({
           {/* Preview Container */}
           <div className="flex-1 bg-slate-900 rounded-lg border border-slate-800 flex items-center justify-center p-2 min-h-[400px]">
             {selectedDoc ? (
-              selectedDoc.signed_url.endsWith('.pdf') ? (
-                <iframe src={selectedDoc.signed_url} className="w-full h-full min-h-[500px] rounded" title="Document Preview" />
+              isPdfDocument(selectedDoc) ? (
+                <iframe src={resolveApiUrl(selectedDoc.signed_url)} className="w-full h-full min-h-[500px] rounded" title="Document Preview" />
               ) : (
-                <img src={selectedDoc.signed_url} alt="Document Preview" className="max-h-[500px] object-contain rounded" />
+                <img src={resolveApiUrl(selectedDoc.signed_url)} alt="Document Preview" className="max-h-[500px] object-contain rounded" />
               )
             ) : (
               <div className="text-center text-slate-500 text-xs">
@@ -152,32 +195,67 @@ export const SplitScreenReview: React.FC<SplitScreenReviewProps> = ({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-bold text-slate-900 dark:text-white">{f.display_name}</span>
                       <ConfidenceIndicator score={f.confidence_score} />
+                      {f.is_verified && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded">
+                          <CheckCircle2 className="w-3 h-3" /> Verified
+                        </span>
+                      )}
+                      {f.edited_by_student && (
+                        <span className="text-[10px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-950/60 px-1.5 py-0.5 rounded">
+                          Student Edited
+                        </span>
+                      )}
+                      {f.edited_by_teacher && (
+                        <span className="text-[10px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-950/60 px-1.5 py-0.5 rounded">
+                          Teacher Edited
+                        </span>
+                      )}
                     </div>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400">Source: {f.source_document_type || 'Intake Form'}</span>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     {editingFieldId === f.id ? (
-                      <button
-                        onClick={() => handleSaveField(f.id)}
-                        className="px-2 py-1 bg-emerald-600 text-white rounded text-xs font-semibold hover:bg-emerald-700 flex items-center gap-1"
-                      >
-                        <Check className="w-3.5 h-3.5" /> Save
-                      </button>
+                      <>
+                        <button
+                          onClick={() => handleSaveField(f.id)}
+                          className="px-2 py-1 bg-emerald-600 text-white rounded text-xs font-semibold hover:bg-emerald-700 flex items-center gap-1"
+                        >
+                          <Check className="w-3.5 h-3.5" /> Save
+                        </button>
+                        <button
+                          onClick={() => setEditingFieldId(null)}
+                          className="p-1 text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 rounded"
+                          title="Cancel Edit"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </>
                     ) : (
-                      <button
-                        onClick={() => {
-                          setEditingFieldId(f.id);
-                          setEditValue(f.value || '');
-                        }}
-                        className="p-1 text-slate-500 hover:text-blue-600 dark:hover:text-blue-400"
-                        title="Edit Field Value"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
+                      <>
+                        {!f.is_verified && !f.has_validation_conflict && (
+                          <button
+                            onClick={() => handleVerifyField(f)}
+                            className="px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 rounded hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center gap-1"
+                            title="Verify Field Value"
+                          >
+                            <Check className="w-3 h-3" /> Verify
+                          </button>
+                        )}
+                        <button
+                          onClick={() => {
+                            setEditingFieldId(f.id);
+                            setEditValue(f.value || '');
+                          }}
+                          className="p-1 text-slate-500 hover:text-blue-600 dark:hover:text-blue-400"
+                          title="Edit Field Value"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -210,25 +288,37 @@ export const SplitScreenReview: React.FC<SplitScreenReviewProps> = ({
       </div>
 
       {/* Revision Request Modal */}
-      {showRevisionModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-6 max-w-md w-full space-y-4">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Request Student Revision</h3>
-            <p className="text-xs text-slate-500">State clearly what document or field needs correction by the student.</p>
-            <textarea
-              rows={3}
-              value={revisionReason}
-              onChange={(e) => setRevisionReason(e.target.value)}
-              placeholder="e.g. Please upload a clearer copy of your Aadhaar certificate."
-              className="w-full p-3 text-xs border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-900 text-slate-900 dark:text-white"
-            />
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setShowRevisionModal(false)}>Cancel</Button>
-              <Button variant="danger" onClick={handleRequestRevision}>Send Request</Button>
-            </div>
+      <Modal
+        isOpen={showRevisionModal}
+        onClose={() => {
+          setShowRevisionModal(false);
+          setRevisionReason('');
+        }}
+        title="Request Student Revision"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-slate-500">State clearly what document or field needs correction by the student.</p>
+          <textarea
+            rows={3}
+            value={revisionReason}
+            onChange={(e) => setRevisionReason(e.target.value)}
+            placeholder="e.g. Please upload a clearer copy of your Aadhaar certificate."
+            className="w-full p-3 text-xs border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-900 text-slate-900 dark:text-white"
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowRevisionModal(false);
+                setRevisionReason('');
+              }}
+            >
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={handleRequestRevision}>Send Request</Button>
           </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

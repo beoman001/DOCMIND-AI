@@ -1,6 +1,6 @@
-from pydantic import BaseModel, Field
-from typing import List, Optional
-from datetime import datetime
+from pydantic import BaseModel, ConfigDict
+from typing import Dict, List, Optional
+from app.schemas.common import UTCDatetime
 
 class FieldSchema(BaseModel):
     id: str
@@ -18,13 +18,16 @@ class FieldSchema(BaseModel):
     validation_error_message: Optional[str] = None
     editable_by_student: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class FieldUpdateByStudent(BaseModel):
+    field_id: Optional[str] = None
     field_name: str
     proposed_value: str
     reason: Optional[str] = None
+
+class SupplementaryIntakePayload(BaseModel):
+    fields: Dict[str, str]
 
 class ChecklistItem(BaseModel):
     document_type: str
@@ -34,7 +37,7 @@ class ChecklistItem(BaseModel):
     status: str # NOT_UPLOADED, PROCESSING, NEEDS_REUPLOAD, EXTRACTED, VERIFIED
     document_id: Optional[str] = None
     quality_message: Optional[str] = None
-    updated_at: Optional[datetime] = None
+    updated_at: Optional[UTCDatetime] = None
 
 class IntakeFormStep(BaseModel):
     step_number: int

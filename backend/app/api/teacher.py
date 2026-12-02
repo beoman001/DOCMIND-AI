@@ -1,16 +1,18 @@
+from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import require_teacher
-from app.models.teacher import Teacher
 from app.models.batch import Batch
 from app.models.student import Student, StudentStatus
-from app.models.document import Document, DocumentRequirement
+from app.models.document import Document, DocumentStatus
 from app.models.profile import ExtractedField
+from app.models.audit import AuditLog
 from app.schemas.teacher import BatchCreate, BatchResponse, StudentAdd, StudentItemResponse, TeacherDashboardStats, ProfileFieldUpdate, RevisionRequest
 from app.services.audit_service import audit_service
 from app.services.storage_service import storage_service
+from app.services.validation_service import validation_service
 
 router = APIRouter(prefix="/teacher", tags=["Teacher Portal"])
 
@@ -101,7 +103,7 @@ def add_student(
     if not batch:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Batch not found or access denied")
 
-    clean_phone = student_data.phone_number.strip().replace(" ", "")
+    clean_phone = student_data.phone_number.strip().replace(" ", "").replace("-", "")
     existing = db.query(Student).filter(Student.phone_number == clean_phone, Student.deleted_at == None).first()
     if existing:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Student with this phone number already exists")
@@ -155,7 +157,11 @@ def get_students_roster(
     query = db.query(Student).filter(Student.batch_id.in_(allowed_batch_ids), Student.deleted_at == None)
 
     if status_filter:
-        query = query.filter(Student.status == status_filter)
+        try:
+            status_enum = StudentStatus(status_filter)
+        except ValueError:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid status_filter '{status_filter}'.")
+        query = query.filter(Student.status == status_enum)
 
     if search:
         search_pattern = f"%{search}%"
@@ -168,8 +174,8 @@ def get_students_roster(
 
     for s in students:
         fields = db.query(ExtractedField).filter(ExtractedField.student_id == s.id).all()
-        filled = sum(1 for f in fields if f.value and f.value != "NOT_FOUND")
-        pct = min(100, int((filled / 52) * 100)) if fields else 0
+        filled = len({f.field_name for f in fields if f.value and f.value.strip().upper() != "NOT_FOUND"})
+        pct = min(100, int((filled / 52) * 100)) if filled else 0
         results.append(StudentItemResponse(
             id=s.id,
             batch_id=s.batch_id,
@@ -203,11 +209,23 @@ def get_student_review_data(
             "id": d.id,
             "document_type": d.document_type.value,
             "original_filename": d.original_filename,
+            "mime_type": d.mime_type,
+            "quality_status": d.quality_status,
+            "quality_message": d.quality_message,
             "status": d.status.value,
             "signed_url": signed_url,
             "version": d.version,
             "uploaded_at": d.uploaded_at
         })
+
+    revision_reason = None
+    if student.status == StudentStatus.REVISIONS_REQUESTED:
+        latest_rev = db.query(AuditLog).filter(
+            AuditLog.student_id == id,
+            AuditLog.action == "REVISION_REQUESTED"
+        ).order_by(AuditLog.timestamp.desc()).first()
+        if latest_rev:
+            revision_reason = latest_rev.reason
 
     fields = db.query(ExtractedField).filter(ExtractedField.student_id == id).all()
     field_list = []
@@ -234,7 +252,8 @@ def get_student_review_data(
             "name": student.name,
             "phone_number": student.phone_number,
             "status": student.status.value,
-            "batch_name": student.batch.name
+            "batch_name": student.batch.name,
+            "revision_reason": revision_reason
         },
         "documents": doc_list,
         "fields": field_list
@@ -249,15 +268,15 @@ def update_profile_field(
 ):
     teacher_id = user["sub"]
     field = db.query(ExtractedField).filter(ExtractedField.id == field_id).first()
-    if not field or field.student.batch.teacher_id != teacher_id:
+    if not field or field.student.deleted_at is not None or field.student.batch.teacher_id != teacher_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Field not found or access denied")
 
     old_val = field.value
     field.value = payload_data.value
     field.is_verified = payload_data.is_verified
     field.edited_by_teacher = True
-    field.has_validation_conflict = False
-    field.verified_by = user["name"]
+    field.verified_by = user["name"] if payload_data.is_verified else None
+    field.verified_at = datetime.now(timezone.utc) if payload_data.is_verified else None
 
     audit_service.log_event(
         db, actor=user["name"], actor_role="teacher",
@@ -265,6 +284,7 @@ def update_profile_field(
         field=field.field_name, old_value=old_val, new_value=payload_data.value
     )
     db.commit()
+    validation_service.validate_student_fields(db, field.student_id)
     return {"message": "Field updated successfully"}
 
 @router.post("/students/{id}/approve")
@@ -278,7 +298,15 @@ def approve_student_profile(
     if not student or student.batch.teacher_id != teacher_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found or access forbidden")
 
-    # Verification Gate Check (Section 25): check unverified low confidence fields or validation conflicts
+    if student.status == StudentStatus.INVITED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot approve an invited student who has not uploaded documents or submitted a profile."
+        )
+
+    # Re-run validation before approval gate check
+    validation_service.validate_student_fields(db, id)
+
     conflicts = db.query(ExtractedField).filter(
         ExtractedField.student_id == id,
         ExtractedField.has_validation_conflict == True
@@ -290,8 +318,17 @@ def approve_student_profile(
             detail=f"Cannot approve profile: {conflicts} validation conflict(s) remain unresolved."
         )
 
-    # Automatically set all fields as verified
-    db.query(ExtractedField).filter(ExtractedField.student_id == id).update({"is_verified": True, "verified_by": user["name"]})
+    now = datetime.now(timezone.utc)
+    db.query(ExtractedField).filter(ExtractedField.student_id == id).update({
+        "is_verified": True,
+        "verified_by": user["name"],
+        "verified_at": now
+    })
+    db.query(Document).filter(
+        Document.student_id == id,
+        Document.deleted_at == None,
+        Document.status.in_([DocumentStatus.EXTRACTED, DocumentStatus.VALID])
+    ).update({"status": DocumentStatus.VERIFIED}, synchronize_session=False)
 
     student.status = StudentStatus.APPROVED
     audit_service.log_event(
@@ -314,12 +351,16 @@ def request_student_revision(
     if not student or student.batch.teacher_id != teacher_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found or access forbidden")
 
+    clean_reason = payload_data.reason.strip()
+    if not clean_reason:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Revision reason is required.")
+
     student.status = StudentStatus.REVISIONS_REQUESTED
     audit_service.log_event(
         db, actor=user["name"], actor_role="teacher",
         student_id=student.id, action="REVISION_REQUESTED",
         field=payload_data.affected_field_name,
-        reason=payload_data.reason
+        reason=clean_reason
     )
     db.commit()
     return {"message": "Revision request sent to student."}

@@ -35,3 +35,16 @@ def test_student_otp_flow():
 def test_invalid_otp():
     verify_res = client.post("/api/auth/verify-otp", json={"phone_number": "+919876543212", "otp": "000000"})
     assert verify_res.status_code in [400, 404, 429]
+
+def test_production_mode_requires_sms_provider():
+    from app.core.config import settings
+    prev_dev = settings.DEVELOPMENT_MODE
+    prev_sms = settings.SMS_PROVIDER
+    try:
+        settings.DEVELOPMENT_MODE = False
+        settings.SMS_PROVIDER = ""
+        res = client.post("/api/auth/request-otp", json={"phone_number": "+919876543277"})
+        assert res.status_code == 503
+    finally:
+        settings.DEVELOPMENT_MODE = prev_dev
+        settings.SMS_PROVIDER = prev_sms

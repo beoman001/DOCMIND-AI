@@ -1,6 +1,6 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional
-from datetime import datetime
+from app.schemas.common import UTCDatetime
 
 class DocumentResponse(BaseModel):
     id: str
@@ -14,10 +14,9 @@ class DocumentResponse(BaseModel):
     quality_message: Optional[str] = None
     version: int
     signed_url: Optional[str] = None
-    uploaded_at: datetime
+    uploaded_at: UTCDatetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class QualityCheckResponse(BaseModel):
     passed: bool

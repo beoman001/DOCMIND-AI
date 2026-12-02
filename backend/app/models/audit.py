@@ -10,7 +10,8 @@ class AuditLog(Base):
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     actor = Column(String(255), nullable=False) # User ID or System
     actor_role = Column(String(50), nullable=False) # student, teacher, system
-    student_id = Column(String(36), ForeignKey("students.id"), nullable=False, index=True)
+    student_id = Column(String(36), ForeignKey("students.id"), nullable=True, index=True)
+    batch_id = Column(String(36), ForeignKey("batches.id"), nullable=True, index=True)
     
     action = Column(String(100), nullable=False)
     # Examples: STUDENT_EDITED_FIELD, TEACHER_EDITED_FIELD, DOCUMENT_UPLOADED,

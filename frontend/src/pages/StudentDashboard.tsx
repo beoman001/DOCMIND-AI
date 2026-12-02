@@ -9,7 +9,7 @@ import { ProgressBar } from '../components/common/ProgressBar';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Button } from '../components/common/Button';
 import { ConfidenceIndicator } from '../components/common/ConfidenceIndicator';
-import { ShieldCheck, LogOut, Sun, Moon, Send, AlertTriangle, AlertCircle, RefreshCw } from 'lucide-react';
+import { ShieldCheck, LogOut, Sun, Moon, Send, AlertTriangle, AlertCircle, RefreshCw, Edit2, Check, X } from 'lucide-react';
 import api from '../services/api';
 
 export const StudentDashboard: React.FC = () => {
@@ -22,6 +22,9 @@ export const StudentDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'checklist' | 'intake' | 'review'>('checklist');
   const [selectedUploadItem, setSelectedUploadItem] = useState<ChecklistItem | null>(null);
   const [isSubmitLoading, setIsSubmitLoading] = useState(false);
+  const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState<string>('');
+  const [editError, setEditError] = useState<string | null>(null);
 
   const fetchProfileData = async () => {
     setLoading(true);
@@ -49,13 +52,30 @@ export const StudentDashboard: React.FC = () => {
 
   const handleSubmitProfile = async () => {
     setIsSubmitLoading(true);
+    setEditError(null);
     try {
       await api.post('/student/submit');
       fetchProfileData();
     } catch (err: any) {
-      alert(err.response?.data?.detail || "Failed to submit profile.");
+      setEditError(err.response?.data?.detail || "Failed to submit profile.");
     } finally {
       setIsSubmitLoading(false);
+    }
+  };
+
+  const handleSaveFieldEdit = async (field: ProfileField) => {
+    setEditError(null);
+    try {
+      await api.patch('/student/profile', {
+        field_id: field.id,
+        field_name: field.field_name,
+        proposed_value: editValue,
+        reason: 'Student proposed correction during profile review',
+      });
+      setEditingFieldId(null);
+      fetchProfileData();
+    } catch (err: any) {
+      setEditError(err.response?.data?.detail || "Failed to save field correction.");
     }
   };
 
@@ -198,57 +218,134 @@ export const StudentDashboard: React.FC = () => {
         </div>
 
         {/* Tab Content */}
-        {activeTab === 'checklist' && (
-          <DocumentChecklist
-            checklist={profile.checklist}
-            onUploadClick={(item) => setSelectedUploadItem(item)}
-          />
-        )}
+        {(() => {
+          const isLocked = ['UNDER_REVIEW', 'APPROVED', 'ETLAB_EXPORTED'].includes(profile.status);
+          return (
+            <>
+              {activeTab === 'checklist' && (
+                <DocumentChecklist
+                  checklist={profile.checklist}
+                  disabled={isLocked}
+                  onUploadClick={(item) => setSelectedUploadItem(item)}
+                />
+              )}
 
-        {activeTab === 'intake' && (
-          <SupplementaryIntakeForm
-            onComplete={() => {
-              fetchProfileData();
-              setActiveTab('review');
-            }}
-          />
-        )}
+              {activeTab === 'intake' && (
+                <SupplementaryIntakeForm
+                  existingFields={fields}
+                  disabled={isLocked}
+                  onComplete={() => {
+                    fetchProfileData();
+                    setActiveTab('review');
+                  }}
+                />
+              )}
 
-        {activeTab === 'review' && (
-          <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">Extracted Student Profile Summary</h2>
-            <p className="text-xs text-slate-500">Review your extracted data. You can propose updates for low-confidence fields before final teacher approval.</p>
+              {activeTab === 'review' && (
+                <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">Extracted Student Profile Summary</h2>
+                  <p className="text-xs text-slate-500">Review your extracted data. You can propose updates for editable, low-confidence, or conflicting fields before final teacher approval.</p>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[450px] overflow-y-auto pr-1">
-              {fields.map((f) => (
-                <div key={f.id} className="p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs space-y-1">
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-slate-900 dark:text-white">{f.display_name}</span>
-                    <ConfidenceIndicator score={f.confidence_score} />
+                  {editError && (
+                    <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg text-xs text-red-700 dark:text-red-300 font-medium">
+                      {editError}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[450px] overflow-y-auto pr-1">
+                    {fields.map((f) => {
+                      const canEdit = !isLocked && (f.editable_by_student || f.confidence_score < 0.90 || f.has_validation_conflict);
+                      return (
+                        <div
+                          key={f.id}
+                          className={`p-3 rounded-lg text-xs space-y-1.5 border ${
+                            f.has_validation_conflict
+                              ? 'bg-amber-50/70 border-amber-300 dark:bg-amber-950/30 dark:border-amber-800'
+                              : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                          }`}
+                        >
+                          <div className="flex justify-between items-center gap-2">
+                            <span className="font-bold text-slate-900 dark:text-white">{f.display_name}</span>
+                            <div className="flex items-center gap-1.5">
+                              <ConfidenceIndicator score={f.confidence_score} />
+                              {canEdit && editingFieldId !== f.id && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingFieldId(f.id);
+                                    setEditValue(f.value || '');
+                                  }}
+                                  className="p-1 text-slate-500 hover:text-blue-600 dark:hover:text-blue-400"
+                                  title="Propose Correction"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {editingFieldId === f.id ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={editValue}
+                                onChange={(e) => setEditValue(e.target.value)}
+                                className="flex-1 px-2 py-1.5 text-xs font-mono border border-blue-500 rounded bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSaveFieldEdit(f)}
+                                className="p-1.5 bg-emerald-600 text-white rounded hover:bg-emerald-700"
+                                title="Save"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingFieldId(null)}
+                                className="p-1.5 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded"
+                                title="Cancel"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="font-mono bg-white dark:bg-slate-950 p-2 rounded border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200">
+                              {f.value || <span className="text-slate-400 italic">NOT_FOUND</span>}
+                            </div>
+                          )}
+
+                          {f.has_validation_conflict && f.validation_error_message && (
+                            <div className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold flex items-center gap-1">
+                              <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                              <span>{f.validation_error_message}</span>
+                            </div>
+                          )}
+
+                          <div className="flex justify-between text-[10px] text-slate-400">
+                            <span>Source: {f.source_document_type || 'Intake'}</span>
+                            <span>{f.is_verified ? 'Verified' : 'Pending Verification'}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                  <div className="font-mono bg-white dark:bg-slate-950 p-2 rounded border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200">
-                    {f.value || <span className="text-slate-400 italic">NOT_FOUND</span>}
-                  </div>
-                  <div className="flex justify-between text-[10px] text-slate-400">
-                    <span>Source: {f.source_document_type || 'Intake'}</span>
-                    <span>{f.is_verified ? 'Verified' : 'Pending Verification'}</span>
+
+                  {/* Submission Action */}
+                  <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+                    <Button
+                      onClick={handleSubmitProfile}
+                      isLoading={isSubmitLoading}
+                      disabled={isLocked}
+                    >
+                      <Send className="w-4 h-4 mr-1.5" /> Submit Profile to Teacher
+                    </Button>
                   </div>
                 </div>
-              ))}
-            </div>
-
-            {/* Submission Action */}
-            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex justify-end">
-              <Button
-                onClick={handleSubmitProfile}
-                isLoading={isSubmitLoading}
-                disabled={['UNDER_REVIEW', 'APPROVED', 'ETLAB_EXPORTED'].includes(profile.status)}
-              >
-                <Send className="w-4 h-4 mr-1.5" /> Submit Profile to Teacher
-              </Button>
-            </div>
-          </div>
-        )}
+              )}
+            </>
+          );
+        })()}
       </main>
 
       {/* Upload Modal */}

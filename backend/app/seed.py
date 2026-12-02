@@ -1,4 +1,4 @@
-import os
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 from app.core.database import SessionLocal, Base, engine
 from app.core.security import hash_password
@@ -9,12 +9,22 @@ from app.models.document import DocumentRequirement, DocumentType, Document, Doc
 from app.models.profile import ExtractedField
 from app.models.audit import AuditLog
 
-def seed_database():
+def _ensure_schema_updates():
+    if engine.dialect.name == "sqlite":
+        inspector = inspect(engine)
+        if "audit_logs" in inspector.get_table_names():
+            cols = {c["name"] for c in inspector.get_columns("audit_logs")}
+            if "batch_id" not in cols:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE audit_logs ADD COLUMN batch_id VARCHAR(36)"))
+
+def seed_database(include_demo: bool = False):
     Base.metadata.create_all(bind=engine)
+    _ensure_schema_updates()
     db: Session = SessionLocal()
 
     try:
-        # 1. Seed Document Requirements
+        # 1. Always ensure Document Requirements checklist rules exist
         if db.query(DocumentRequirement).count() == 0:
             reqs = [
                 DocumentRequirement(document_type=DocumentType.KEAM_MEMO, required=True, display_order=1),
@@ -28,13 +38,16 @@ def seed_database():
             db.add_all(reqs)
             db.commit()
 
+        if not include_demo:
+            return
+
         # 2. Seed Demo Teacher
         teacher = db.query(Teacher).filter(Teacher.email == "teacher@docmind.edu").first()
         if not teacher:
             teacher = Teacher(
                 name="Prof. Sarah Jenkins",
                 email="teacher@docmind.edu",
-                phone="+919876540",
+                phone="+919876543210",
                 password_hash=hash_password("admin123")
             )
             db.add(teacher)
@@ -53,13 +66,13 @@ def seed_database():
             db.commit()
             db.refresh(batch)
 
-        # 4. Seed Demo Students (All 7-digit phone numbers: +919876543 ... +919876547)
+        # 4. Seed Demo Students (Valid 10-digit Indian mobile numbers matching README & validation)
         demo_students = [
-            {"name": "Beon Binesh", "phone": "+919876543", "status": StudentStatus.UNDER_REVIEW},
-            {"name": "Anita Sharma", "phone": "+919876544", "status": StudentStatus.APPROVED},
-            {"name": "Rahul Verma", "phone": "+919876545", "status": StudentStatus.REVISIONS_REQUESTED},
-            {"name": "Deepa Nair", "phone": "+919876546", "status": StudentStatus.SUBMITTED},
-            {"name": "George Joseph", "phone": "+919876547", "status": StudentStatus.DRAFT},
+            {"name": "Beon Binesh", "phone": "+919876543211", "status": StudentStatus.UNDER_REVIEW},
+            {"name": "Anita Sharma", "phone": "+919876543212", "status": StudentStatus.APPROVED},
+            {"name": "Rahul Verma", "phone": "+919876543213", "status": StudentStatus.REVISIONS_REQUESTED},
+            {"name": "Deepa Nair", "phone": "+919876543214", "status": StudentStatus.SUBMITTED},
+            {"name": "George Joseph", "phone": "+919876543215", "status": StudentStatus.DRAFT},
         ]
 
         for s_info in demo_students:
@@ -100,9 +113,10 @@ def seed_database():
                 ))
                 db.commit()
 
-        print("Database successfully initialized and seeded with 7-digit demo numbers!")
+        print("Database successfully initialized and seeded!")
     finally:
         db.close()
 
 if __name__ == "__main__":
-    seed_database()
+    import sys
+    seed_database(include_demo="--demo" in sys.argv)

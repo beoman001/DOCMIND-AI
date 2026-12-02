@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { UploadCloud, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
@@ -19,21 +19,45 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
   onSuccess,
 }) => {
   const [file, setFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [processingStage, setProcessingStage] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    setFile(null);
+    setIsDragging(false);
+    setErrorMsg(null);
+    setIsUploading(false);
+    setProcessingStage('');
+  }, [isOpen, item?.document_type]);
+
   if (!item) return null;
+
+  const selectFile = (selected: File) => {
+    if (selected.size > 5 * 1024 * 1024) {
+      setFile(null);
+      setErrorMsg("File size exceeds 5MB limit. Please choose a smaller file.");
+      return false;
+    }
+    setFile(selected);
+    setErrorMsg(null);
+    return true;
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      const selected = e.target.files[0];
-      if (selected.size > 5 * 1024 * 1024) {
-        setErrorMsg("File size exceeds 5MB limit. Please choose a smaller file.");
-        return;
+      if (!selectFile(e.target.files[0])) {
+        e.target.value = '';
       }
-      setFile(selected);
-      setErrorMsg(null);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      selectFile(e.dataTransfer.files[0]);
     }
   };
 
@@ -43,10 +67,10 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
     setErrorMsg(null);
 
     setProcessingStage('Checking image quality & file format...');
-    await new Promise(r => setTimeout(r, 600));
+    await new Promise(r => setTimeout(r, 400));
 
     setProcessingStage('Reading document & extracting fields...');
-    await new Promise(r => setTimeout(r, 800));
+    await new Promise(r => setTimeout(r, 500));
 
     setProcessingStage('Validating canonical profile schema & confidence scores...');
 
@@ -55,13 +79,12 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
       formData.append('document_type', item.document_type);
       formData.append('file', file);
 
-      const res = await api.post('/student/documents', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      const res = await api.post('/student/documents', formData);
 
       if (res.data.quality_status === 'FAILED') {
         setErrorMsg(res.data.message);
         setIsUploading(false);
+        onSuccess();
       } else {
         setIsUploading(false);
         setFile(null);
@@ -77,7 +100,19 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={`Upload ${item.display_name}`}>
       <div className="space-y-4">
-        <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-6 text-center bg-slate-50 dark:bg-slate-900/50">
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+          className={`border-2 border-dashed rounded-xl p-6 text-center transition-colors ${
+            isDragging
+              ? 'border-blue-500 bg-blue-50/60 dark:bg-blue-950/30'
+              : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50'
+          }`}
+        >
           <UploadCloud className="w-10 h-10 text-blue-600 dark:text-blue-400 mx-auto mb-2" />
           <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
             Drag & drop file or <label className="text-blue-600 cursor-pointer hover:underline">browse<input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png" onChange={handleFileChange} /></label>
